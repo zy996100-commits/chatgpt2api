@@ -98,22 +98,24 @@ func (r *Repository) TaskTitle(ctx context.Context, ownerID string, id int64) (s
 	return item.Title, nil
 }
 
+// SaveTask（创建/更新）、UpdateTaskRunning、UpdateTaskFinished 目前均为单条 DML，无模型 hooks 或关联写入。
+// 后续若增加多语句或 hooks，必须重新评估跳过默认事务是否安全。
 func (r *Repository) SaveTask(ctx context.Context, item Task) (Task, error) {
 	if item.ID == 0 {
-		if err := r.db.WithContext(ctx).Omit("Results").Create(&item).Error; err != nil {
+		if err := r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Omit("Results").Create(&item).Error; err != nil {
 			return Task{}, err
 		}
 		return item, nil
 	}
 	values := map[string]any{"title": item.Title, "history_id": item.HistoryID, "turn_id": item.TurnID, "type": item.Type, "status": item.Status, "prompt": item.Prompt, "prompt_deleted": item.PromptDeleted, "results_deleted": item.ResultsDeleted, "model": item.Model, "size": item.Size, "quality": item.Quality, "output_count": item.OutputCount, "conversation_id": item.ConversationID, "base_url": item.BaseURL, "error": item.Error, "progress": item.Progress, "account_email": item.AccountEmail, "duration_ms": item.DurationMS, "input_tokens": item.InputTokens, "output_tokens": item.OutputTokens, "total_tokens": item.TotalTokens, "updated_at": item.UpdatedAt, "started_at": item.StartedAt, "ended_at": item.EndedAt}
-	if err := r.db.WithContext(ctx).Model(&Task{}).Where("id = ?", item.ID).Updates(values).Error; err != nil {
+	if err := r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Model(&Task{}).Where("id = ?", item.ID).Updates(values).Error; err != nil {
 		return Task{}, err
 	}
 	return item, nil
 }
 
 func (r *Repository) UpdateTaskRunning(ctx context.Context, item Task) error {
-	return r.db.WithContext(ctx).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
+	return r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
 		"status":     item.Status,
 		"progress":   item.Progress,
 		"started_at": item.StartedAt,
@@ -122,7 +124,7 @@ func (r *Repository) UpdateTaskRunning(ctx context.Context, item Task) error {
 }
 
 func (r *Repository) UpdateTaskFinished(ctx context.Context, item Task) error {
-	return r.db.WithContext(ctx).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
+	return r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
 		"status":          item.Status,
 		"progress":        item.Progress,
 		"error":           item.Error,
