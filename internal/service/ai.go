@@ -98,6 +98,7 @@ func (s *AIService) Text(ctx context.Context, modelName string, messages []map[s
 	if backendModel != "auto" {
 		accountTypes, err = s.catalog.AccountTypesForModel(ctx, backendModel)
 		if err != nil {
+			callLog.Save("调用失败", "failed", map[string]any{"error": err.Error()})
 			return "", err
 		}
 	}

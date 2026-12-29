@@ -42,7 +42,8 @@ func (r *Repository) Logs(ctx context.Context, startDate string, endDate string,
 
 func (r *Repository) SaveLog(ctx context.Context, item Log) error {
 	item.Status, item.Model, item.DurationMS = logColumns(item.Detail)
-	return r.db.WithContext(ctx).Save(&item).Error
+	// 新日志已分配 ID，Save 会先尝试一次无效的 UPDATE。
+	return r.db.WithContext(ctx).Create(&item).Error
 }
 
 func (r *Repository) UpdateLog(ctx context.Context, id string, summary string, detail map[string]any) error {
