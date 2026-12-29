@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -105,13 +106,14 @@ func (r *Repository) ReplaceTaskResults(ctx context.Context, taskID int64, items
 		if err := tx.Where("task_id = ?", taskID).Delete(&TaskResult{}).Error; err != nil {
 			return err
 		}
-		for _, item := range items {
-			item.TaskID = taskID
-			if err := tx.Create(&item).Error; err != nil {
-				return err
-			}
+		if len(items) == 0 {
+			return nil
 		}
-		return nil
+		batch := slices.Clone(items)
+		for i := range batch {
+			batch[i].TaskID = taskID
+		}
+		return tx.Create(&batch).Error
 	})
 }
 
