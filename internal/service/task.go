@@ -94,7 +94,7 @@ func (s *TaskService) runImage(identity Identity, task repository.Task, request 
 	ctx := context.Background()
 	now := time.Now().UTC()
 	task.Status, task.Progress, task.StartedAt, task.UpdatedAt = "running", "", &now, now
-	s.repo.SaveTask(ctx, task)
+	s.repo.UpdateTaskRunning(ctx, task)
 	started := time.Now()
 	callLog := s.ai.logs.NewCallLog(identity, map[string]string{"image_generation": "/api/tasks/image-generation", "image_edit": "/api/tasks/image-edit"}[task.Type], task.Model, task.Type+" ", task.Prompt, started)
 	results, err := s.ai.Images(ctx, request, callLog)
@@ -108,7 +108,7 @@ func (s *TaskService) runImage(identity Identity, task repository.Task, request 
 			task.AccountEmail = imageErr.AccountEmail
 		}
 		task.Status, task.Error, task.Progress = "error", err.Error(), ""
-		s.repo.SaveTask(ctx, task)
+		s.repo.UpdateTaskFinished(ctx, task)
 		return
 	}
 	output := make([]repository.TaskResult, 0, len(results))
@@ -118,7 +118,7 @@ func (s *TaskService) runImage(identity Identity, task repository.Task, request 
 	s.repo.ReplaceTaskResults(ctx, task.ID, output)
 	task.InputTokens, task.OutputTokens, task.TotalTokens = imageTaskUsage(request, results)
 	task.Status, task.Progress = "success", ""
-	s.repo.SaveTask(ctx, task)
+	s.repo.UpdateTaskFinished(ctx, task)
 }
 
 func (s *TaskService) CleanupExpired(ctx context.Context) error {
