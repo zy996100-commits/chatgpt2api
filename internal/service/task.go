@@ -71,17 +71,23 @@ func (s *TaskService) SubmitImage(ctx context.Context, identity Identity, reques
 	if err != nil {
 		return item, err
 	}
+	backfilled := false
 	if item.HistoryID == nil {
 		item.HistoryID = &item.ID
+		backfilled = true
 	}
 	if item.TurnID == nil {
 		item.TurnID = &item.ID
+		backfilled = true
 	}
-	item, err = s.repo.SaveTask(ctx, item)
-	if err == nil {
-		go s.runImage(identity, item, request)
+	if backfilled {
+		item, err = s.repo.SaveTask(ctx, item)
+		if err != nil {
+			return item, err
+		}
 	}
-	return item, err
+	go s.runImage(identity, item, request)
+	return item, nil
 }
 
 func (s *TaskService) runImage(identity Identity, task repository.Task, request ImageRequest) {
