@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ShanghaiZone 固定东八区，避免 scratch 容器缺少 tzdata 文件导致 LoadLocation 失败。
@@ -128,6 +129,7 @@ func eligibleImageAccounts(db *gorm.DB, filter ImageSelectFilter) *gorm.DB {
 func (r *Repository) AcquireImageAccount(ctx context.Context, filter ImageSelectFilter, concurrency int) (ImageLease, bool, error) {
 	filter = filter.normalized()
 	concurrency = max(1, concurrency)
+	updateReturning := r.supportsUpdateReturning()
 
 	var candidates []struct {
 		ID                  int64
@@ -172,7 +174,15 @@ func (r *Repository) AcquireImageAccount(ctx context.Context, filter ImageSelect
 			updates["upload_inflight"] = gorm.Expr("upload_inflight + 1")
 		}
 
-		result := claim.Updates(updates)
+		// 支持 RETURNING 的方言（SQLite/Postgres）在抢占 UPDATE 时直接返回整行，消除回读 SELECT；
+		// MySQL 等保留原「抢占 + AccountByID 回读」路径，回读失败仍释放刚抢到的租约。
+		var item Account
+		var result *gorm.DB
+		if updateReturning {
+			result = claim.Model(&item).Clauses(clause.Returning{}).Updates(updates)
+		} else {
+			result = claim.Updates(updates)
+		}
 		if result.Error != nil {
 			return ImageLease{}, false, result.Error
 		}
@@ -180,13 +190,16 @@ func (r *Repository) AcquireImageAccount(ctx context.Context, filter ImageSelect
 			continue
 		}
 
-		item, err := r.AccountByID(ctx, c.ID)
-		if err != nil {
-			_, _ = r.FinishImageLease(context.WithoutCancel(ctx), ImageLease{
-				AccountID:  c.ID,
-				UsesUpload: usesUpload,
-			}, ImageOutcome{Kind: ImageOutcomeReleaseOnly})
-			return ImageLease{}, false, err
+		if !updateReturning {
+			byID, err := r.AccountByID(ctx, c.ID)
+			if err != nil {
+				_, _ = r.FinishImageLease(context.WithoutCancel(ctx), ImageLease{
+					AccountID:  c.ID,
+					UsesUpload: usesUpload,
+				}, ImageOutcome{Kind: ImageOutcomeReleaseOnly})
+				return ImageLease{}, false, err
+			}
+			item = byID
 		}
 		email := ""
 		if item.Email != nil {
