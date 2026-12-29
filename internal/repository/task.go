@@ -112,6 +112,31 @@ func (r *Repository) SaveTask(ctx context.Context, item Task) (Task, error) {
 	return item, nil
 }
 
+func (r *Repository) UpdateTaskRunning(ctx context.Context, item Task) error {
+	return r.db.WithContext(ctx).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
+		"status":     item.Status,
+		"progress":   item.Progress,
+		"started_at": item.StartedAt,
+		"updated_at": item.UpdatedAt,
+	}).Error
+}
+
+func (r *Repository) UpdateTaskFinished(ctx context.Context, item Task) error {
+	return r.db.WithContext(ctx).Model(&Task{}).Where("id = ?", item.ID).Updates(map[string]any{
+		"status":          item.Status,
+		"progress":        item.Progress,
+		"error":           item.Error,
+		"conversation_id": item.ConversationID,
+		"account_email":   item.AccountEmail,
+		"duration_ms":     item.DurationMS,
+		"ended_at":        item.EndedAt,
+		"updated_at":      item.UpdatedAt,
+		"input_tokens":    item.InputTokens,
+		"output_tokens":   item.OutputTokens,
+		"total_tokens":    item.TotalTokens,
+	}).Error
+}
+
 func (r *Repository) ReplaceTaskResults(ctx context.Context, taskID int64, items []TaskResult) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("task_id = ?", taskID).Delete(&TaskResult{}).Error; err != nil {
