@@ -18,6 +18,7 @@ type CallLog struct {
 	started  time.Time
 	detail   map[string]any
 	events   []map[string]any
+	flush    *time.Timer
 	finished bool
 	mu       sync.Mutex
 }
@@ -70,7 +71,17 @@ func (l *CallLog) Add(message string, detail map[string]any) {
 	}
 	l.events = append(l.events, event)
 	l.detail["updated_at"], l.detail["duration_ms"], l.detail["stage"], l.detail["events"] = event["time"], event["elapsed_ms"], message, l.events
-	l.persist(l.summary + message)
+	// 合并短时间内的事件，长请求仍可在日志页看到进度。后续事件不推迟刷新。
+	if l.id != "" && l.flush == nil {
+		l.flush = time.AfterFunc(time.Second, func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			l.flush = nil
+			if !l.finished {
+				l.persist(l.summary + l.events[len(l.events)-1]["message"].(string))
+			}
+		})
+	}
 }
 
 func (l *CallLog) Update(detail map[string]any) {
@@ -98,6 +109,10 @@ func (l *CallLog) Save(suffix string, status string, detail map[string]any) {
 		return
 	}
 	l.finished = true
+	if l.flush != nil {
+		l.flush.Stop()
+		l.flush = nil
+	}
 	for key, value := range detail {
 		l.detail[key] = value
 	}
