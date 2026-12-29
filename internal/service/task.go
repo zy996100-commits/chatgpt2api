@@ -15,9 +15,9 @@ const maxActiveTasks = 10
 var ErrTooManyTasks = errors.New("进行中的任务太多了，请等一部分完成后再提交")
 
 type TaskService struct {
-	repo     *repository.Repository
-	ai       *AIService
-	config   *config.Config
+	repo   *repository.Repository
+	ai     *AIService
+	config *config.Config
 }
 
 func NewTaskService(repo *repository.Repository, ai *AIService, config *config.Config) *TaskService {
@@ -61,8 +61,8 @@ func (s *TaskService) SubmitImage(ctx context.Context, identity Identity, reques
 	}
 	taskTitle := title(request.Prompt)
 	if historyID != nil {
-		if history, err := s.repo.Task(ctx, identity.ID, *historyID); err == nil {
-			taskTitle = history.Title
+		if historyTitle, err := s.repo.TaskTitle(ctx, identity.ID, *historyID); err == nil {
+			taskTitle = historyTitle
 		}
 	}
 	now := time.Now().UTC()
@@ -131,4 +131,3 @@ func title(value string) string {
 	}
 	return value
 }
-
