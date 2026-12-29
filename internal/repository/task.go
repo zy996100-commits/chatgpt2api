@@ -87,6 +87,17 @@ func (r *Repository) Task(ctx context.Context, ownerID string, id int64) (Task, 
 	return item, nil
 }
 
+func (r *Repository) TaskTitle(ctx context.Context, ownerID string, id int64) (string, error) {
+	var item Task
+	if err := r.db.WithContext(ctx).Select("title").Where("owner_id = ? AND id = ?", ownerID, id).First(&item).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return item.Title, nil
+}
+
 func (r *Repository) SaveTask(ctx context.Context, item Task) (Task, error) {
 	if item.ID == 0 {
 		if err := r.db.WithContext(ctx).Omit("Results").Create(&item).Error; err != nil {
