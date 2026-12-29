@@ -110,17 +110,12 @@ func (s *AIService) Text(ctx context.Context, modelName string, messages []map[s
 	}
 	attempted, conversationID, email := map[string]bool{}, "", ""
 	for {
-		token, tokenErr := s.accounts.TextTokenForModel(ctx, attempted, accountTypes, backendModel)
+		token, account, tokenErr := s.accounts.TextTokenForModel(ctx, attempted, accountTypes, backendModel)
 		if tokenErr != nil {
 			err = tokenErr
 			break
 		}
 		attempted[token] = true
-		account, accountErr := s.accounts.Account(ctx, token)
-		if accountErr != nil {
-			err = accountErr
-			break
-		}
 		email = ""
 		if account.Email != nil {
 			email = *account.Email

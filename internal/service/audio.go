@@ -81,11 +81,7 @@ func (s *AudioService) Speech(ctx context.Context, request SpeechRequest, callLo
 		callLog.Add("命中语音缓存", nil)
 		return data, contentType, nil
 	}
-	token, err := s.accounts.TextTokenForModel(ctx, nil, nil, "auto")
-	if err != nil {
-		return nil, "", err
-	}
-	account, err := s.accounts.Account(ctx, token)
+	token, account, err := s.accounts.TextTokenForModel(ctx, nil, nil, "auto")
 	if err != nil {
 		return nil, "", err
 	}
@@ -106,11 +102,7 @@ func (s *AudioService) Speech(ctx context.Context, request SpeechRequest, callLo
 
 // Transcribe 把音频转写为文本。
 func (s *AudioService) Transcribe(ctx context.Context, data []byte, filename string, contentType string, callLog *CallLog) (string, error) {
-	token, err := s.accounts.TextTokenForModel(ctx, nil, nil, "auto")
-	if err != nil {
-		return "", err
-	}
-	account, err := s.accounts.Account(ctx, token)
+	token, account, err := s.accounts.TextTokenForModel(ctx, nil, nil, "auto")
 	if err != nil {
 		return "", err
 	}
