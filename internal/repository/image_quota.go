@@ -360,21 +360,32 @@ func (r *Repository) FinishImageLease(ctx context.Context, lease ImageLease, out
 		if lease.UsesUpload {
 			dec["upload_inflight"] = gorm.Expr("CASE WHEN upload_inflight > 0 THEN upload_inflight - 1 ELSE 0 END")
 		}
-		res := tx.Model(&Account{}).Where("id = ? AND image_inflight > 0", lease.AccountID).Updates(dec)
+		returning := r.supportsUpdateReturning()
+		u := tx.Model(&a).Where("id = ? AND image_inflight > 0", lease.AccountID)
+		if returning {
+			u = u.Clauses(clause.Returning{})
+		}
+		res := u.Updates(dec)
 		if res.Error != nil {
 			return res.Error
 		}
-		if err := tx.Where("id = ?", lease.AccountID).First(&a).Error; err != nil {
-			return err
-		}
 		if res.RowsAffected == 0 {
+			if err := tx.Where("id = ?", lease.AccountID).First(&a).Error; err != nil {
+				return err
+			}
+			return nil
+		}
+
+		if outcome.Kind == ImageOutcomeReleaseOnly {
+			if !returning {
+				if err := tx.Where("id = ?", lease.AccountID).First(&a).Error; err != nil {
+					return err
+				}
+			}
 			return nil
 		}
 
 		switch outcome.Kind {
-		case ImageOutcomeReleaseOnly:
-			return nil
-
 		case ImageOutcomeSuccess:
 			a.Success++
 			a.LastUsedAt = &nowStr
