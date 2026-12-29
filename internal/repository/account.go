@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Account struct {
@@ -252,7 +253,27 @@ func (r *Repository) DeleteAccounts(ctx context.Context, emails []string) (int64
 	return result.RowsAffected, result.Error
 }
 
+func (r *Repository) supportsUpdateReturning() bool {
+	switch r.db.Dialector.Name() {
+	case "sqlite", "postgres":
+		return true
+	default:
+		return false
+	}
+}
+
 func (r *Repository) UpdateAccount(ctx context.Context, email string, values map[string]any) (Account, error) {
+	if r.supportsUpdateReturning() {
+		var account Account
+		result := r.db.WithContext(ctx).Model(&account).Clauses(clause.Returning{}).Where("email = ?", email).Updates(values)
+		if result.Error != nil {
+			return Account{}, result.Error
+		}
+		if result.RowsAffected == 0 {
+			return Account{}, ErrNotFound
+		}
+		return account, nil
+	}
 	result := r.db.WithContext(ctx).Model(&Account{}).Where("email = ?", email).Updates(values)
 	if result.Error != nil {
 		return Account{}, result.Error
@@ -277,6 +298,17 @@ func (r *Repository) ReplaceAccountToken(ctx context.Context, email string, item
 		"last_refresh_at": item.LastRefreshAt,
 		"last_error":      item.LastError,
 	}
+	if r.supportsUpdateReturning() {
+		var account Account
+		result := r.db.WithContext(ctx).Model(&account).Clauses(clause.Returning{}).Where("email = ?", email).Updates(values)
+		if result.Error != nil {
+			return Account{}, result.Error
+		}
+		if result.RowsAffected == 0 {
+			return Account{}, ErrNotFound
+		}
+		return account, nil
+	}
 	result := r.db.WithContext(ctx).Model(&Account{}).Where("email = ?", email).Updates(values)
 	if result.Error != nil {
 		return Account{}, result.Error
@@ -300,6 +332,22 @@ func (r *Repository) ReplaceAccountTokenIfMatches(ctx context.Context, id int64,
 		"is_codex":        item.IsCodex,
 		"last_refresh_at": item.LastRefreshAt,
 		"last_error":      item.LastError,
+	}
+	if r.supportsUpdateReturning() {
+		var account Account
+		result := r.db.WithContext(ctx).Model(&account).Clauses(clause.Returning{}).Where("id = ? AND access_token = ?", id, oldAccessToken).Updates(values)
+		if result.Error != nil {
+			return Account{}, false, result.Error
+		}
+		if result.RowsAffected > 0 {
+			return account, true, nil
+		}
+		// 未匹配（并发冲突）：保持原行为，回读当前行返回最新凭据
+		current, err := r.AccountByID(ctx, id)
+		if err != nil {
+			return Account{}, false, err
+		}
+		return current, false, nil
 	}
 	result := r.db.WithContext(ctx).Model(&Account{}).Where("id = ? AND access_token = ?", id, oldAccessToken).Updates(values)
 	if result.Error != nil {
