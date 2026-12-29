@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type Log struct {
@@ -42,14 +44,16 @@ func (r *Repository) Logs(ctx context.Context, startDate string, endDate string,
 
 func (r *Repository) SaveLog(ctx context.Context, item Log) error {
 	item.Status, item.Model, item.DurationMS = logColumns(item.Detail)
-	// 新日志已分配 ID，Save 会先尝试一次无效的 UPDATE。
-	return r.db.WithContext(ctx).Create(&item).Error
+	// 新日志已分配 ID，Create 直接单条 INSERT。
+	// 仅限当前单条 DML、无 hooks/关联写入才跳过默认事务；若扩展为多语句或 hooks 必须重新评估，MySQL 部署需保持 autocommit=1。
+	return r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Create(&item).Error
 }
 
 func (r *Repository) UpdateLog(ctx context.Context, id string, summary string, detail map[string]any) error {
 	status, model, duration := logColumns(detail)
 	// Update through the model so Gorm applies Detail's JSON serializer.
-	result := r.db.WithContext(ctx).Model(&Log{}).Where("id = ?", id).Updates(Log{Summary: summary, Detail: detail, Status: status, Model: model, DurationMS: duration})
+	// 仅限当前单条 DML、无 hooks/关联写入才跳过默认事务；若扩展为多语句或 hooks 必须重新评估，MySQL 部署需保持 autocommit=1。
+	result := r.db.WithContext(ctx).Session(&gorm.Session{SkipDefaultTransaction: true}).Model(&Log{}).Where("id = ?", id).Updates(Log{Summary: summary, Detail: detail, Status: status, Model: model, DurationMS: duration})
 	if result.Error != nil {
 		return result.Error
 	}
