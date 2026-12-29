@@ -117,7 +117,7 @@ func (h *AccountHandler) update(c *gin.Context) {
 		writeResult(c, nil, err)
 		return
 	}
-	items, _, _, err := h.service.List(c.Request.Context(), 1, 1000000, "", "", "")
+	items, err := h.service.ListAll(c.Request.Context())
 	now := time.Now().UTC()
 	dailyLimit := h.service.DailyLimit()
 	responses := make([]AccountResponse, 0, len(items))

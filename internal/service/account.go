@@ -67,6 +67,10 @@ func (s *AccountService) List(ctx context.Context, page int, pageSize int, query
 	return s.repo.AccountPageWithLimit(ctx, page, pageSize, query, accountType, status, s.DailyLimit(), time.Now().UTC())
 }
 
+func (s *AccountService) ListAll(ctx context.Context) ([]repository.Account, error) {
+	return s.repo.Accounts(ctx)
+}
+
 func (s *AccountService) Add(ctx context.Context, items []repository.Account) (int, int, int, []map[string]string, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	deduped := make(map[string]repository.Account, len(items))
