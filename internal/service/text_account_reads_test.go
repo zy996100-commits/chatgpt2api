@@ -228,9 +228,11 @@ func TestTextSelectionRefreshesExpiringToken(t *testing.T) {
 	if seen := stub.seen(); len(seen) != 1 || seen[0] != newTok {
 		t.Fatalf("upstream must use refreshed token, got %v", seen)
 	}
-	// 优化后刷新路径 accounts SELECT = 4：借号 + 刷新回读 + ReplaceAccountTokenIfMatches 写后回读（A9，另项）+ 刷新后重取账号行。
-	if got := counter.total.Load(); got != 4 {
-		t.Fatalf("refresh path accounts SELECT = %d, want 4", got)
+	// A8+A9 合并后刷新路径 accounts SELECT = 3：借号 + 刷新回读 + 刷新后重取账号行。
+	// A9 的 UPDATE ... RETURNING 消除了 ReplaceAccountTokenIfMatches 的写后回读
+	//（PR #5 在 PR #4 未合并时按 A8 预估为 4）。
+	if got := counter.total.Load(); got != 3 {
+		t.Fatalf("refresh path accounts SELECT = %d, want 3（A9 RETURNING 消除写后回读，合并前预估 4）", got)
 	}
 	item, err := accounts.Account(context.Background(), oldTok)
 	if err != nil {
@@ -267,9 +269,12 @@ func TestText401RetrySwitchesAccountAndRefreshes(t *testing.T) {
 	if got := oauthCalls.Load(); got != 1 {
 		t.Fatalf("oauth refresh calls = %d, want 1", got)
 	}
-	// 优化后 401 重试路径 accounts SELECT = 7（优化前 9，两次尝试各少一次按 email 回读）。
-	if got := counter.total.Load(); got != 7 {
-		t.Fatalf("401 retry accounts SELECT = %d, want 7 (优化前 9)", got)
+	// A8+A9 合并后 401 重试路径 accounts SELECT = 5：两次尝试各 借号 + 按 email 重取，
+	// 加上账号 1 强制刷新的回读与重取；A9 的 UPDATE ... RETURNING 消除了两处写后回读
+	//（强制刷新的 ReplaceAccountTokenIfMatches 与换号后 last_used_at 更新；
+	// PR #5 在 PR #4 未合并时按 A8 预估为 7，纯 A8 口径优化前为 9）。
+	if got := counter.total.Load(); got != 5 {
+		t.Fatalf("401 retry accounts SELECT = %d, want 5（A9 RETURNING 消除写后回读，合并前预估 7，纯 A8 前 9）", got)
 	}
 	// 账号 1 先尝试（401），换号重试后账号 2 成功。
 	seen := stub.seen()
