@@ -145,7 +145,7 @@ func (s *AccountService) MarkTextUsed(ctx context.Context, token string) error {
 	return err
 }
 
-func (s *AccountService) TextTokenForModel(ctx context.Context, excluded map[string]bool, accountTypes map[string]bool, model string) (string, error) {
+func (s *AccountService) TextTokenForModel(ctx context.Context, excluded map[string]bool, accountTypes map[string]bool, model string) (string, repository.Account, error) {
 	var types []string
 	if accountTypes != nil {
 		types = make([]string, 0, len(accountTypes))
@@ -155,7 +155,7 @@ func (s *AccountService) TextTokenForModel(ctx context.Context, excluded map[str
 			}
 		}
 		if len(types) == 0 {
-			return "", fmt.Errorf("模型 %s 没有可用的账号类型", model)
+			return "", repository.Account{}, fmt.Errorf("模型 %s 没有可用的账号类型", model)
 		}
 	}
 	excludedEmails := make([]string, 0, len(excluded))
@@ -164,16 +164,24 @@ func (s *AccountService) TextTokenForModel(ctx context.Context, excluded map[str
 	}
 	item, err := s.repo.NextTextAccount(ctx, types, excludedEmails)
 	if errors.Is(err, repository.ErrNotFound) {
-		return "", fmt.Errorf("model %q is not available to any active account", model)
+		return "", repository.Account{}, fmt.Errorf("model %q is not available to any active account", model)
 	}
 	if err != nil {
-		return "", err
+		return "", repository.Account{}, err
 	}
 	token, _, _ := s.refreshTokenForEmail(ctx, *item.Email, "", false, 24*time.Hour)
-	if token != "" {
-		return token, nil
+	if token == "" {
+		token = item.AccessToken
 	}
-	return item.AccessToken, nil
+	if token != item.AccessToken {
+		// 刷新或并发替换已发生：以库内最新行为准，保证调用方拿到与 token 一致的账号快照。
+		fresh, err := s.repo.AccountByEmail(ctx, *item.Email)
+		if err != nil {
+			return "", repository.Account{}, err
+		}
+		item = fresh
+	}
+	return token, item, nil
 }
 
 func (s *AccountService) RefreshToken(ctx context.Context, token string, force bool) (string, error) {

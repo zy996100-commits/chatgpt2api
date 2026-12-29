@@ -179,10 +179,10 @@ func TestTextTokenForModelSupportsBusinessProlite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := accounts.TextTokenForModel(ctx, nil, map[string]bool{"free": true, "plus": true, "team": true, "pro": true}, "auto"); err == nil {
+	if _, _, err := accounts.TextTokenForModel(ctx, nil, map[string]bool{"free": true, "plus": true, "team": true, "pro": true}, "auto"); err == nil {
 		t.Fatal("expected text selection to isolate unauthorized self_serve_business_prolite account")
 	}
-	got, err := accounts.TextTokenForModel(ctx, nil, map[string]bool{"self_serve_business_prolite": true}, "auto")
+	got, _, err := accounts.TextTokenForModel(ctx, nil, map[string]bool{"self_serve_business_prolite": true}, "auto")
 	if err != nil || got != tok {
 		t.Fatalf("expected authorized self_serve_business_prolite token, got=%q err=%v", got, err)
 	}
